@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAP Performance Issue – Interactive Case Study</title>
+<style>
+  :root {
+    --navy:      #1E2761;
+    --teal:      #0D9488;
+    --teal-lt:   #5EEAD4;
+    --ice:       #CADCFC;
+    --slate:     #334155;
+    --muted:     #64748B;
+    --red:       #DC2626;
+    --red-lt:    #FEE2E2;
+    --amber:     #D97706;
+    --amber-lt:  #FEF9C3;
+    --green:     #16A34A;
+    --green-lt:  #DCFCE7;
+    --purple:    #7C3AED;
+    --bg:        #F8FAFC;
+    --card:      #FFFFFF;
+    --code-bg:   #1E293B;
+    --code-txt:  #7DD3FC;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',Calibri,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;display:flex;flex-direction:column;}
+
+  /* ── TOP NAV ── */
+  #topnav{background:#0D9488;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;box-shadow:0 2px 10px rgba(0,0,0,.4);}
+  #topnav h1{font-size:15px;font-weight:700;color:#fff;letter-spacing:.3px;}
+  #topnav .controls{display:flex;gap:8px;align-items:center;}
+  .nav-btn{background:rgba(255,255,255,.18);border:none;color:#fff;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;transition:background .2s;}
+  .nav-btn:hover{background:rgba(255,255,255,.32);}
+  .nav-btn:disabled{opacity:.35;cursor:not-allowed;}
+  #slide-counter{color:#fff;font-size:13px;min-width:80px;text-align:center;}
+
+  /* ── LAYOUT ── */
+  #main{display:flex;flex:1;overflow:hidden;}
+
+  /* ── SIDEBAR ── */
+  #sidebar{width:240px;background:#1e293b;border-right:1px solid #334155;overflow-y:auto;flex-shrink:0;transition:width .3s;}
+  #sidebar.collapsed{width:0;overflow:hidden;}
+  .sidebar-header{padding:12px 16px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.8px;border-bottom:1px solid #334155;}
+  .thumb-item{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;border-bottom:1px solid #1e293b;transition:background .15s;border-left:3px solid transparent;}
+  .thumb-item:hover{background:#243044;}
+  .thumb-item.active{background:#1a3a5c;border-left-color:#0D9488;}
+  .thumb-num{width:26px;height:26px;border-radius:50%;background:#334155;color:#94a3b8;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .thumb-item.active .thumb-num{background:#0D9488;color:#fff;}
+  .thumb-title{font-size:11px;color:#94a3b8;line-height:1.3;}
+  .thumb-item.active .thumb-title{color:#e2e8f0;}
+
+  /* ── SLIDE VIEWPORT ── */
+  #viewport{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;overflow:hidden;position:relative;}
+  #slide-wrap{width:100%;max-width:960px;aspect-ratio:16/9;position:relative;}
+  .slide{position:absolute;inset:0;border-radius:8px;overflow:hidden;opacity:0;transform:translateX(60px);transition:opacity .45s ease,transform .45s ease;pointer-events:none;}
+  .slide.active{opacity:1;transform:translateX(0);pointer-events:all;}
+  .slide.exit-left{opacity:0;transform:translateX(-60px);}
+
+  /* ── PROGRESS BAR ── */
+  #progress-bar{position:absolute;bottom:0;left:0;height:3px;background:#0D9488;transition:width .4s ease;}
+
+  /* ── SLIDE INNER STYLES ── */
+  .s-bg-navy{background:var(--navy);}
+  .s-bg-light{background:var(--bg);}
+  .s-bg-dark{background:#0f172a;}
+
+  .slide-inner{width:100%;height:100%;padding:0;position:relative;font-size:clamp(8px,1.2vw,13px);}
+
+  /* ── SECTION HEADER BAR ── */
+  .s-hdr{height:13.9%;display:flex;align-items:center;padding:0 4%;}
+  .s-hdr h2{font-size:2.2em;font-weight:700;color:#fff;letter-spacing:-.2px;}
+  .s-hdr.navy{background:var(--navy);}
+  .s-hdr.teal{background:var(--teal);}
+
+  /* ── CONTENT GRID ── */
+  .s-body{padding:2.5% 4%;flex:1;}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:2%;}
+  .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2%;}
+
+  /* ── CARD ── */
+  .card{background:#fff;border-radius:6px;padding:3.5% 4%;box-shadow:0 2px 8px rgba(0,0,0,.12);position:relative;overflow:hidden;}
+  .card.navy{background:var(--navy);}
+  .card.teal{background:var(--teal);}
+  .card.red{background:var(--red);}
+  .card .accent{position:absolute;left:0;top:0;width:5px;height:100%;background:var(--teal);}
+  .card .accent.red{background:var(--red);}
+  .card .accent.amber{background:var(--amber);}
+  .card .accent.green{background:var(--green);}
+  .card h3{font-size:1.15em;font-weight:700;color:var(--navy);margin-bottom:.5em;padding-left:.6em;}
+  .card p,.card li{font-size:.98em;color:var(--slate);line-height:1.5;padding-left:.6em;}
+  .card ul{padding-left:1.4em;margin-top:.3em;}
+  .card ul li{font-size:.95em;color:var(--slate);margin-bottom:.25em;}
+  .card.navy h3,.card.navy p,.card.teal h3,.card.teal p,.card.red h3,.card.red p{color:#fff;padding-left:0;}
+  .kpi{text-align:center;}
+  .kpi .val{font-size:3em;font-weight:900;color:#fff;line-height:1;}
+  .kpi .label{font-size:1em;font-weight:700;color:rgba(255,255,255,.85);margin-top:.2em;}
+  .kpi .sub{font-size:.85em;color:rgba(255,255,255,.65);margin-top:.2em;}
+
+  /* ── TABLE ── */
+  .data-table{width:100%;border-collapse:collapse;font-size:.9em;}
+  .data-table th{background:var(--navy);color:#fff;padding:2.5% 3%;text-align:left;font-size:.88em;}
+  .data-table td{padding:2% 3%;border-bottom:1px solid #e2e8f0;color:var(--slate);font-size:.88em;}
+  .data-table tr:nth-child(even) td{background:#f8fafc;}
+  .data-table tr:first-child td{background:#fff0f0;}
+  .badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.8em;font-weight:700;color:#fff;}
+  .badge.red{background:var(--red);}
+  .badge.amber{background:var(--amber);}
+  .badge.green{background:var(--green);}
+  .badge.teal{background:var(--teal);}
+
+  /* ── CODE BOX ── */
+  .code-box{background:var(--code-bg);border-radius:5px;padding:3%;font-family:'Courier New',monospace;font-size:.85em;color:var(--code-txt);line-height:1.5;overflow:hidden;}
+
+  /* ── TIMELINE ── */
+  .timeline{display:flex;flex-direction:column;gap:0;}
+  .tl-item{display:flex;gap:3%;align-items:flex-start;position:relative;padding-bottom:2%;}
+  .tl-item::before{content:'';position:absolute;left:3.2%;top:4%;width:2px;height:calc(100% - 4%);background:#334155;}
+  .tl-item:last-child::before{display:none;}
+  .tl-dot{width:6%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.9em;font-weight:700;color:#fff;flex-shrink:0;z-index:1;}
+  .tl-content{flex:1;}
+  .tl-content .time{font-size:.85em;font-weight:700;color:var(--teal);margin-bottom:.2em;}
+  .tl-content .title{font-size:1em;font-weight:700;color:#e2e8f0;margin-bottom:.3em;}
+  .tl-content .desc{font-size:.88em;color:#94a3b8;line-height:1.4;}
+
+  /* ── STEPS ── */
+  .step-row{display:flex;align-items:flex-start;gap:3%;padding:2% 0;border-bottom:1px solid #e2e8f0;}
+  .step-row:last-child{border-bottom:none;}
+  .step-num{width:5.5%;aspect-ratio:1;border-radius:50%;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1em;flex-shrink:0;}
+  .step-content h4{font-size:1.05em;font-weight:700;color:var(--navy);margin-bottom:.3em;}
+  .step-content p{font-size:.92em;color:var(--slate);line-height:1.45;}
+
+  /* ── TITLE SLIDE ── */
+  .title-slide{background:var(--navy);height:100%;display:flex;flex-direction:column;justify-content:center;padding:5%;}
+  .title-slide .eyebrow{font-size:.95em;color:var(--teal-lt);text-transform:uppercase;letter-spacing:1px;margin-bottom:1em;}
+  .title-slide h1{font-size:3.2em;font-weight:900;color:#fff;line-height:1.1;margin-bottom:.4em;}
+  .title-slide .sub{font-size:1.4em;color:var(--ice);margin-bottom:2em;}
+  .toc-grid{display:grid;grid-template-columns:1fr 1fr;gap:.8em 4%;}
+  .toc-item{display:flex;align-items:center;gap:.6em;font-size:.95em;color:var(--ice);}
+  .toc-dot{width:8px;height:8px;border-radius:50%;background:var(--teal);flex-shrink:0;}
+
+  /* ── CLOSING SLIDE ── */
+  .closing-slide{background:var(--navy);height:100%;display:flex;flex-direction:column;justify-content:center;padding:5%;}
+  .closing-slide h1{font-size:3em;font-weight:900;color:#fff;margin-bottom:.4em;}
+  .closing-slide .tagline{font-size:1.6em;color:var(--teal-lt);margin-bottom:2em;}
+  .summary-row{display:flex;gap:3%;margin-bottom:.8em;align-items:flex-start;}
+  .summary-row .lbl{font-size:.95em;font-weight:700;color:var(--teal-lt);min-width:120px;flex-shrink:0;}
+  .summary-row .val{font-size:.95em;color:var(--ice);}
+
+  /* ── BOTTOM BAR ── */
+  #bottombar{background:#1e293b;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #334155;}
+  .dot-nav{display:flex;gap:6px;flex-wrap:wrap;max-width:600px;}
+  .dot{width:9px;height:9px;border-radius:50%;background:#334155;cursor:pointer;transition:background .2s,transform .2s;}
+  .dot.active{background:#0D9488;transform:scale(1.4);}
+  .dot:hover{background:#64748b;}
+  #keyboard-hint{font-size:11px;color:#64748b;}
+
+  /* ── TOGGLE SIDEBAR BTN ── */
+  #toggle-sidebar{background:rgba(255,255,255,.12);border:none;color:#fff;width:30px;height:30px;border-radius:6px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;}
+  #toggle-sidebar:hover{background:rgba(255,255,255,.25);}
+
+  /* ── FULLSCREEN BTN ── */
+  #btn-fullscreen{background:rgba(255,255,255,.12);border:none;color:#fff;width:32px;height:32px;border-radius:6px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:background .2s;flex-shrink:0;}
+  #btn-fullscreen:hover{background:rgba(255,255,255,.28);}
+
+  /* ── PRESENTATION FULLSCREEN OVERLAY ── */
+  #fs-overlay{display:none;position:fixed;inset:0;z-index:9999;background:#000;align-items:center;justify-content:center;}
+  #fs-overlay.active{display:flex;}
+  #fs-slide-stage{position:relative;background:#000;}
+  #fs-slide-content{width:1280px;height:720px;position:relative;transform-origin:top left;overflow:hidden;border-radius:0;}
+  #fs-slide-content .slide-inner{width:100%;height:100%;font-size:clamp(10px,1.4vw,16px);}
+
+  #fs-exit{display:none;}
+
+  /* ── QUICK REFERENCE PANEL ── */
+  #qref{position:fixed;right:0;top:50px;width:280px;background:#1e293b;border-left:1px solid #334155;height:calc(100vh - 50px);overflow-y:auto;transform:translateX(100%);transition:transform .3s;z-index:90;}
+  #qref.open{transform:translateX(0);}
+  #qref-header{padding:12px 16px;background:#0D9488;font-size:12px;font-weight:700;color:#fff;display:flex;justify-content:space-between;align-items:center;}
+  #qref-close{background:none;border:none;color:#fff;cursor:pointer;font-size:18px;}
+  .qref-section{padding:12px 16px;border-bottom:1px solid #334155;}
+  .qref-section h4{font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px;}
+  .qref-item{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:12px;}
+  .qref-item .tool{color:#7DD3FC;font-family:'Courier New',monospace;}
+  .qref-item .desc{color:#94a3b8;text-align:right;max-width:55%;}
+
+  /* ── TOOLBAR ── */
+  #toolbar{display:flex;gap:6px;}
+  .tool-btn{background:rgba(255,255,255,.12);border:none;color:#fff;padding:5px 10px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:600;transition:background .2s;}
+  .tool-btn:hover{background:rgba(255,255,255,.25);}
+
+  @media(max-width:700px){
+    #sidebar{display:none;}
+    #topnav h1{font-size:12px;}
+    .toc-grid{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP NAV -->
+<nav id="topnav">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <button id="toggle-sidebar" title="Toggle sidebar">☰</button>
+    <h1>SAP ECC Performance Issue – Interactive Case Study</h1>
+  </div>
+  <div class="controls">
+    <div id="toolbar">
+      <button class="tool-btn" onclick="toggleQref()">📋 Tool Reference</button>
+    </div>
+    <button class="nav-btn" id="btn-prev" onclick="changeSlide(-1)">← Prev</button>
+    <span id="slide-counter">1 / 15</span>
+    <button class="nav-btn" id="btn-next" onclick="changeSlide(1)">Next →</button>
+    <button id="btn-fullscreen" title="Toggle fullscreen (F)" onclick="toggleFullscreen()">⛶</button>
+  </div>
+</nav>
+
+<!-- QUICK REFERENCE PANEL -->
+<div id="qref">
+  <div id="qref-header">SAP Tool Quick Reference <button id="qref-close" onclick="toggleQref()">✕</button></div>
+  <div class="qref-section">
+    <h4>Performance Tools</h4>
+    <div class="qref-item"><span class="tool">ST05</span><span class="desc">SQL Trace – DB statements</span></div>
+    <div class="qref-item"><span class="tool">ST12</span><span class="desc">ABAP Runtime Trace</span></div>
+    <div class="qref-item"><span class="tool">ST06</span><span class="desc">OS Monitor</span></div>
+    <div class="qref-item"><span class="tool">SM50</span><span class="desc">Work Process Monitor (local)</span></div>
+    <div class="qref-item"><span class="tool">SM66</span><span class="desc">Global WP Overview</span></div>
+    <div class="qref-item"><span class="tool">SM37</span><span class="desc">Background Job Monitor</span></div>
+    <div class="qref-item"><span class="tool">SM36</span><span class="desc">Schedule Background Jobs</span></div>
+    <div class="qref-item"><span class="tool">DB02</span><span class="desc">DB Overview & Indexes</span></div>
+  </div>
+  <div class="qref-section">
+    <h4>Development Tools</h4>
+    <div class="qref-item"><span class="tool">SE11</span><span class="desc">ABAP Dictionary / Indexes</span></div>
+    <div class="qref-item"><span class="tool">SE38</span><span class="desc">ABAP Editor</span></div>
+    <div class="qref-item"><span class="tool">SE80</span><span class="desc">Object Navigator</span></div>
+    <div class="qref-item"><span class="tool">SCI</span><span class="desc">Code Inspector</span></div>
+    <div class="qref-item"><span class="tool">STMS</span><span class="desc">Transport Management</span></div>
+  </div>
+  <div class="qref-section">
+    <h4>System Config</h4>
+    <div class="qref-item"><span class="tool">RZ10</span><span class="desc">Profile Parameters</span></div>
+    <div class="qref-item"><span class="tool">RZ11</span><span class="desc">Parameter Documentation</span></div>
+    <div class="qref-item"><span class="tool">RZ20</span><span class="desc">CCMS Alerts</span></div>
+  </div>
+  <div class="qref-section">
+    <h4>Key Memory Params</h4>
+    <div class="qref-item"><span class="tool">em/initial_size_MB</span><span class="desc">Extended Memory</span></div>
+    <div class="qref-item"><span class="tool">ztta/roll_extension</span><span class="desc">Roll Area Size</span></div>
+    <div class="qref-item"><span class="tool">rdisp/wp_no_dia</span><span class="desc">Dialog WP Count</span></div>
+    <div class="qref-item"><span class="tool">abap/heap_area_dia</span><span class="desc">Private Memory</span></div>
+  </div>
+  <div class="qref-section">
+    <h4>ABAP Anti-Patterns Fixed</h4>
+    <div class="qref-item"><span class="tool" style="color:#fca5a5;">SELECT *</span><span class="desc">→ Select needed fields</span></div>
+    <div class="qref-item"><span class="tool" style="color:#fca5a5;">SELECT in LOOP</span><span class="desc">→ FOR ALL ENTRIES</span></div>
+    <div class="qref-item"><span class="tool" style="color:#fca5a5;">No index</span><span class="desc">→ Secondary index (SE11)</span></div>
+  </div>
+</div>
+
+
+<!-- MAIN -->
+<div id="main">
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="sidebar-header">15 Slides</div>
+    <div id="thumb-list"></div>
+  </div>
+
+  <!-- VIEWPORT -->
+  <div id="viewport">
+    <div id="slide-wrap">
+      <!-- slides injected by JS -->
+      <div id="progress-bar"></div>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM BAR -->
+<div id="bottombar">
+  <div class="dot-nav" id="dot-nav"></div>
+  <div id="keyboard-hint">← → Arrow keys &nbsp;|&nbsp; Space = next &nbsp;|&nbsp; F = fullscreen</div>
+</div>
+
+<script>
+// ── SLIDE DATA ──────────────────────────────────────────────────────────────
+const SLIDES = [
+  // 1 – TITLE
+  {
+    title: "Title",
+    html: `<div class="title-slide">
+      <div class="eyebrow">SAP Basis / Performance Engineering</div>
+      <h1>SAP ECC Performance Issue</h1>
+      <div class="sub">Comprehensive Resolution Case Study</div>
+      <div class="toc-grid">
+        ${["1. How the Request Came In","2. Ticket Details & Errors (INC0089421)","3a–f. Tool Findings: ST05 · ST12 · SM37 · SM50/66 · DB02 · EarlyWatch","4a–c. Root Cause Analysis (Detailed)","5. Step-by-Step Resolution Timeline","6. Preventive Measures Implemented"].map(t=>`<div class="toc-item"><div class="toc-dot"></div><span>${t}</span></div>`).join('')}
+      </div>
+    </div>`
+  },
+  // 2 – HOW REQUEST CAME
+  {
+    title: "1. How the Request Came In",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>1. How the Request Came In</h2></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:2%;padding:2% 3%;flex:1;">
+        <div class="card" style="background:#fff;">
+          <div style="background:var(--navy);color:#fff;padding:6px 10px;border-radius:4px;margin-bottom:8px;font-weight:700;font-size:.9em;">📧 Business Escalation Email</div>
+          <div style="font-size:.82em;color:var(--slate);line-height:1.6;">
+            <div><b>From:</b> Rajesh Kumar, Sales Operations Head</div>
+            <div><b>To:</b> IT Helpdesk &lt;itsupport@company.com&gt;</div>
+            <div><b>CC:</b> CIO, SAP Data Center, SAP Basis America's</div>
+            <div><b>Date:</b> Monday, 14 Oct 2025, 09:47 AM</div>
+            <div><b>Subject:</b> <span style="color:var(--red);font-weight:700;">URGENT – SAP Extremely Slow – Business Impacted</span></div>
+            <hr style="margin:8px 0;border-color:#e2e8f0;">
+            <p>Dear IT Team,<br><br>Since morning (~08:30 AM), our Sales team is unable to create Sales Orders or post Goods Issues in SAP. Every transaction is taking 45–60 seconds or timing out with <b>"No response from application server"</b>.<br><br>Over 200 users are affected. We have <b>month-end closings today</b>. This is a <span style="color:var(--red);font-weight:700;">CRITICAL business issue</span>. Please treat with highest priority.</p>
+          </div>
+        </div>
+        <div class="card" style="background:#fff;">
+          <div style="background:var(--teal);color:#fff;padding:6px 10px;border-radius:4px;margin-bottom:10px;font-weight:700;font-size:.9em;">⏱ Escalation Timeline</div>
+          <div class="timeline">
+            ${[
+              {t:"08:30 AM",c:"#D97706",ti:"First user complaints in Helpdesk chat"},
+              {t:"09:00 AM",c:"#D97706",ti:"P2 Ticket INC0089421 created"},
+              {t:"09:47 AM",c:"#DC2626",ti:"Sales Head email to CIO & IT"},
+              {t:"10:05 AM",c:"#DC2626",ti:"Ticket escalated to P1 Critical – Assigned to SAP Basis America's Team"},
+              {t:"10:10 AM",c:"#0D9488",ti:"Basis Consultant A. Gopinaidu begins Root Cause Analysis"},
+              {t:"10:15 AM",c:"#0D9488",ti:"Bridge call: Business + SAP CoE + Basis"},
+              {t:"11:30 AM",c:"#16A34A",ti:"Root cause identified – hotfix begins"},
+              {t:"01:45 PM",c:"#16A34A",ti:"Fix applied in Production – performance restored"},
+            ].map(r=>`<div class="tl-item">
+              <div class="tl-dot" style="background:${r.c};min-width:38px;font-size:.75em;">${r.t.split(' ')[0]}</div>
+              <div class="tl-content"><div class="title" style="font-size:.9em;color:var(--slate);">${r.ti}</div></div>
+            </div>`).join('')}
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  // 3 – TICKET
+  {
+    title: "2. Ticket & Error Messages",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>2. Ticket Details – INC0089421</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5%;">
+          ${[["Ticket ID","INC0089421",""],["Priority","P1 – Critical","red"],["Status","In Progress → Resolved",""]].map(([l,v,c])=>`<div class="card" style="background:#fff;"><div class="accent ${c}"></div><div style="font-size:.82em;color:var(--muted);padding-left:.6em;">${l}</div><div style="font-size:1.1em;font-weight:700;color:${c==='red'?'var(--red)':'var(--navy)'};padding-left:.6em;">${v}</div></div>`).join('')}
+        </div>
+        <div style="background:#EFF6FF;padding:1% 2%;border-radius:6px;font-size:.88em;color:var(--slate);"><b>Short Description:</b> SAP ECC Production – SD Order-to-Cash transactions extremely slow / timing out during peak hours – 200+ users impacted</div>
+        <div style="font-weight:700;color:var(--navy);font-size:.95em;">Error Messages Reported:</div>
+        <div style="flex:1;overflow:hidden;">
+          <table class="data-table" style="font-size:.82em;">
+            <thead><tr><th>Error Code</th><th>Transaction</th><th>Error Message</th><th>Severity</th></tr></thead>
+            <tbody>
+              <tr><td style="font-family:monospace;color:var(--red);">TIMEOUT_001</td><td>VA01 – Create Sales Order</td><td>No response from application server after 60 seconds</td><td><span class="badge red">CRITICAL</span></td></tr>
+              <tr><td style="font-family:monospace;color:var(--red);">DUMP: TIME_OUT</td><td>VL01N – Create Delivery</td><td>Short dump SYSTEM_NO_MORE_PAGING in SAPLV50B</td><td><span class="badge red">CRITICAL</span></td></tr>
+              <tr><td style="font-family:monospace;color:var(--red);">DB ERROR 904</td><td>VL02N – Post Goods Issue</td><td>ORA-00904: full table scan timeout on LIKP</td><td><span class="badge red">CRITICAL</span></td></tr>
+              <tr><td style="font-family:monospace;color:var(--amber);">ENQUEUE_TIMEOUT</td><td>ME21N / MIGO</td><td>Lock object timeout on VBAK – WP waiting &gt;30 sec</td><td><span class="badge amber">HIGH</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>`
+  },
+  // 4 – ST05
+  {
+    title: "3a. ST05 – SQL Trace",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr teal"><h2>3a. ST05 – SQL Trace Findings</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="background:#EFF6FF;padding:1% 2%;border-radius:6px;font-size:.85em;color:var(--slate);"><b>How:</b> ST05 → Activate Trace → Reproduce VA01 as TESTUSER01 → Deactivate → Display Trace | Filter: Duration &gt;500ms | Sort: Elapsed Time DESC</div>
+        <table class="data-table" style="font-size:.82em;">
+          <thead><tr><th>#</th><th>Table</th><th>Statement</th><th>Key Condition</th><th style="color:#fca5a5;">Duration (ms)</th><th>Executions</th></tr></thead>
+          <tbody>
+            <tr style="background:#fff0f0;"><td><b>1</b></td><td style="font-family:monospace;font-weight:700;">LIKP</td><td>SELECT (Full Scan)</td><td>WADAT, LGORT, WERKS – no index</td><td style="font-weight:700;color:var(--red);">8,241</td><td>1</td></tr>
+            <tr><td>2</td><td style="font-family:monospace;">VBAK</td><td>SELECT *</td><td>VKORG, KUNNR, ERDAT – loop call</td><td style="color:var(--red);">6,185</td><td>823</td></tr>
+            <tr><td>3</td><td style="font-family:monospace;">VBAP</td><td>SELECT (partial)</td><td>MATNR WHERE VBELN=:var</td><td style="color:var(--amber);">3,092</td><td>823</td></tr>
+            <tr><td>4</td><td style="font-family:monospace;">KONV</td><td>SELECT *</td><td>KNUMV – full table scan</td><td style="color:var(--amber);">1,880</td><td>412</td></tr>
+            <tr><td>5</td><td style="font-family:monospace;">EKKO</td><td>SELECT (nested)</td><td>BUKRS, EBELN – missing composite idx</td><td>1,204</td><td>206</td></tr>
+          </tbody>
+        </table>
+        <div style="background:var(--red-lt);border-left:4px solid var(--red);padding:1.5% 2%;border-radius:0 6px 6px 0;font-size:.88em;color:var(--slate);">
+          <b style="color:var(--red);">⚠ Critical Finding:</b> Table LIKP had <b>NO secondary index on WADAT</b>. Access type: <code>TABLE ACCESS FULL</code> on 12.4 million records. DB time = 91% of total response time.
+        </div>
+        <div class="code-box" style="font-size:.78em;">-- Most expensive statement (Program: Z_SD_DELIVERY_INTERFACE, Form: GET_DELIVERIES)<br>SELECT VBELN WADAT LFART KUNNR VSTEL WERKS LGORT BTGEW NTGEW GEWEI VOLUM VOLEH<br>&nbsp;&nbsp;FROM LIKP WHERE MANDT = :A0 AND WADAT = :A1 AND LGORT = :A2 AND WERKS = :A3<br>-- Execution plan: <span style="color:#fca5a5;">FULL TABLE SCAN on LIKP (12,443,876 rows)</span> | Cost: 98,412 | Duration: 8,241ms</div>
+      </div>
+    </div>`
+  },
+  // 5 – ST12
+  {
+    title: "3b. ST12 – ABAP Trace",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>3b. ST12 – ABAP Runtime Trace</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="background:#EFF6FF;padding:1% 2%;border-radius:6px;font-size:.85em;color:var(--slate);"><b>How:</b> ST12 → Extended Kernel Trace → Activate for TESTUSER01 → Run VA01 → Analyse | Sort: Net Time% DESC | Expand DB hits</div>
+        <table class="data-table" style="font-size:.8em;">
+          <thead><tr><th>Program / Form</th><th>Type</th><th>Gross%</th><th>Net%</th><th>DB Calls</th><th>Hits</th></tr></thead>
+          <tbody>
+            <tr style="background:#fff0f0;font-weight:700;"><td style="font-family:monospace;font-size:.88em;">Z_SD_DELIVERY_INTERFACE → GET_DELIVERIES</td><td>FORM</td><td style="color:var(--red);">61.4%</td><td style="color:var(--red);">58.2%</td><td style="color:var(--red);">823</td><td>12.4M</td></tr>
+            <tr><td style="font-family:monospace;font-size:.88em;">SAPLV50B → LVSTK_CHECK_AVAILABILITY</td><td>MODULE</td><td>14.2%</td><td>12.1%</td><td>412</td><td>4.8M</td></tr>
+            <tr><td style="font-family:monospace;font-size:.88em;">Z_SD_DELIVERY_INTERFACE → WRITE_LOG</td><td>FORM</td><td>9.8%</td><td>9.8%</td><td>206</td><td>1.2M</td></tr>
+            <tr><td style="font-family:monospace;font-size:.88em;">SAPLIEDI → EDI_PROCESS_IDOC</td><td>FUNC</td><td>8.1%</td><td>7.5%</td><td>188</td><td>980K</td></tr>
+          </tbody>
+        </table>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:2%;">
+          <div class="card" style="background:#fff;"><div class="accent red"></div><h3 style="color:var(--red);">N+1 Query Problem</h3><p>DO loop iterated 823 times. Each iteration = 3 DB calls (LIKP+VBAK+VBAP) = <b>2,469 total DB calls</b> per execution run.</p></div>
+          <div class="card" style="background:#fff;"><div class="accent red"></div><h3 style="color:var(--red);">SELECT * Wastage</h3><p>Each SELECT * fetched all 98 columns of LIKP. ~6KB per record × 12.4M rows = <b>massive unnecessary network I/O</b> per run.</p></div>
+        </div>
+      </div>
+    </div>`
+  },
+  // 6 – SM37
+  {
+    title: "3c. SM37 – Job Monitor",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr teal"><h2>3c. SM37 – Background Job Monitor</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="background:#EFF6FF;padding:1% 2%;border-radius:6px;font-size:.85em;color:var(--slate);"><b>How:</b> SM37 → Job Name: * → Username: * → Start Date: Today → Status: Active/Released → Execute | Check peak window 08:00–12:00</div>
+        <table class="data-table" style="font-size:.78em;">
+          <thead><tr><th>Job Name</th><th>Program</th><th>Start Time</th><th>Frequency</th><th>Duration</th><th>Impact</th></tr></thead>
+          <tbody>
+            <tr style="background:#fff0f0;font-weight:700;"><td style="font-family:monospace;">Z_IF_ORDER_SYNC</td><td style="font-family:monospace;">Z_SD_DELIVERY_INTERFACE</td><td>Every 5 min (06:00–24:00)</td><td>Every 5 min</td><td>4–8 min</td><td><span class="badge red">CRITICAL</span></td></tr>
+            <tr><td style="font-family:monospace;">Z_SD_AVAIL_CHECK</td><td style="font-family:monospace;">RLAUTA10</td><td>08:00 daily</td><td>Every 30 min</td><td>2–3 min</td><td><span class="badge amber">HIGH</span></td></tr>
+            <tr><td style="font-family:monospace;">Z_MM_STOCK_REPORT</td><td style="font-family:monospace;">Z_MM_DAILY_STOCK</td><td>08:30 daily</td><td>Daily</td><td>18 min</td><td><span class="badge amber">HIGH</span></td></tr>
+            <tr><td style="font-family:monospace;">Z_FI_GL_REPOST</td><td style="font-family:monospace;">RGGBR000</td><td>07:00 daily</td><td>Hourly</td><td>8 min</td><td><span class="badge teal">MEDIUM</span></td></tr>
+          </tbody>
+        </table>
+        <div style="background:var(--red-lt);border-left:4px solid var(--red);padding:2% 2%;border-radius:0 6px 6px 0;font-size:.87em;color:var(--slate);">
+          <b style="color:var(--red);">⚠ Critical: Z_IF_ORDER_SYNC</b><br>
+          • Runs every 5 min 24/7 — including all business peak hours<br>
+          • Each run takes 4–8 min → overlapping instances run simultaneously<br>
+          • Holds <b>ENQUEUE locks on VBAK + LIKP</b> for entire duration<br>
+          • Dialog users in VA01/VL02N get <code>ENQUEUE_TIMEOUT</code> → 30-sec wait → dump<br>
+          • <b>Immediate fix: delete all pending instances</b> → releases locks → partial relief
+        </div>
+      </div>
+    </div>`
+  },
+  // 7 – SM50/66
+  {
+    title: "3d. SM50/SM66 – PRIV Mode",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>3d. SM50 / SM66 – PRIV Mode &amp; Memory Bottleneck</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:2%;flex:1;">
+          <div style="display:flex;flex-direction:column;gap:1.5%;">
+            <div style="font-weight:700;color:var(--navy);font-size:.9em;">SM50 – Work Processes (App Server PRDSAP01)</div>
+            <table class="data-table" style="font-size:.75em;">
+              <thead><tr><th>WP</th><th>Type</th><th>Status</th><th>Reason</th><th>User</th><th>Duration</th></tr></thead>
+              <tbody>
+                ${["SHARMA01","KUMAR02","GUPTA03","MEHTA04","SINGH05","VERMA06"].map((u,i)=>`<tr style="background:#fee2e2;"><td>DIA 0${i}</td><td>DIA</td><td style="font-weight:700;color:var(--red);">PRIV</td><td>Private</td><td style="font-family:monospace;font-size:.85em;">${u}</td><td>${["00:12:34","00:08:21","00:15:02","00:06:44","00:11:18","00:09:52"][i]}</td></tr>`).join('')}
+                <tr><td>DIA 06</td><td>DIA</td><td>On Hold</td><td>ENQ Wait</td><td>SYSTEM</td><td>00:02:15</td></tr>
+                <tr><td>DIA 07</td><td>DIA</td><td>Running</td><td>DB Wait</td><td>TEST</td><td>00:01:44</td></tr>
+              </tbody>
+            </table>
+            <div style="background:var(--red-lt);padding:1.5% 2%;border-radius:6px;font-size:.82em;color:var(--slate);">
+              <b style="color:var(--red);">PRIV Mode = WP Monopolised:</b> 6 of 8 DIA WPs stuck in PRIV — each locked to 1 user session. Only <b>2 WPs available</b> for 200+ other users.
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:1.5%;">
+            <div style="font-weight:700;color:var(--navy);font-size:.9em;">SM66 – All App Servers</div>
+            <table class="data-table" style="font-size:.78em;">
+              <thead><tr><th>Server</th><th>WPs</th><th style="color:#fca5a5;">PRIV</th><th>Free</th></tr></thead>
+              <tbody>
+                <tr><td>PRDSAP01</td><td>8/8</td><td style="font-weight:700;color:var(--red);">6</td><td style="color:var(--red);">0</td></tr>
+                <tr><td>PRDSAP02</td><td>8/8</td><td style="font-weight:700;color:var(--red);">5</td><td style="color:var(--red);">0</td></tr>
+                <tr><td>PRDSAP03</td><td>8/8</td><td style="font-weight:700;color:var(--red);">7</td><td style="color:var(--red);">0</td></tr>
+              </tbody>
+            </table>
+            <div style="font-weight:700;color:var(--navy);font-size:.88em;margin-top:.5em;">Memory Params (RZ10) – Undersized</div>
+            <table class="data-table" style="font-size:.75em;">
+              <thead><tr><th>Parameter</th><th style="color:#fca5a5;">Current</th><th style="color:#86efac;">Required</th></tr></thead>
+              <tbody>
+                <tr><td style="font-family:monospace;">em/initial_size_MB</td><td style="color:var(--red);">4,096</td><td style="color:var(--green);">10,240</td></tr>
+                <tr><td style="font-family:monospace;">ztta/roll_extension</td><td style="color:var(--red);">2,000,000</td><td style="color:var(--green);">4,000,000</td></tr>
+                <tr><td style="font-family:monospace;">rdisp/wp_no_dia</td><td style="color:var(--red);">8</td><td style="color:var(--green);">12</td></tr>
+                <tr><td style="font-family:monospace;">abap/heap_area_dia</td><td style="color:var(--red);">300 MB</td><td style="color:var(--green);">600 MB</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  // 8 – DB02
+  {
+    title: "3e. DB02 – Database Analysis",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr teal"><h2>3e. DB02 – Database Overview &amp; Index Analysis</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:1%;">
+          ${[["DB","Oracle 19c","green"],["DB Size","4.2 TB","green"],["Buffer Hit","84% ⚠","red"],["DB CPU","96% ⚠","red"],["Shared Pool","72% ⚠","red"],["Redo Wait","1.8s avg","amber"]].map(([l,v,c])=>`<div style="background:#fff;border-radius:6px;padding:4% 3%;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.1);"><div style="font-size:.7em;color:var(--muted);margin-bottom:.2em;">${l}</div><div style="font-size:1.1em;font-weight:700;color:var(--${c});">${v}</div></div>`).join('')}
+        </div>
+        <div style="font-weight:700;color:var(--navy);font-size:.9em;">Missing Indexes – DB02 → Space → Missing Indexes:</div>
+        <table class="data-table" style="font-size:.8em;">
+          <thead><tr><th>Table</th><th>Rows</th><th>Existing Index</th><th>Missing Fields</th><th>Access Type</th><th>Action</th></tr></thead>
+          <tbody>
+            <tr style="background:#fff0f0;font-weight:700;"><td style="font-family:monospace;">LIKP</td><td>12.4M</td><td>MANDT+VBELN (PK only)</td><td style="color:var(--red);">WADAT, LGORT, WERKS</td><td><span class="badge red">FULL SCAN</span></td><td style="font-family:monospace;color:var(--teal);">Create LIKP~ZSD</td></tr>
+            <tr><td style="font-family:monospace;">VBAK</td><td>8.1M</td><td>MANDT+VBELN (PK only)</td><td style="color:var(--red);">VKORG, KUNNR, ERDAT</td><td><span class="badge red">FULL SCAN</span></td><td style="font-family:monospace;color:var(--teal);">Create VBAK~ZSD</td></tr>
+            <tr><td style="font-family:monospace;">KONV</td><td>22.3M</td><td>MANDT+KNUMV (PK only)</td><td style="color:var(--red);">KPOSN, KAPPL</td><td><span class="badge red">FULL SCAN</span></td><td style="font-family:monospace;color:var(--teal);">Create KONV~ZSD</td></tr>
+            <tr><td style="font-family:monospace;">EKKO</td><td>3.8M</td><td>MANDT+EBELN (PK only)</td><td style="color:var(--red);">BUKRS, BSTYP, BEDAT</td><td><span class="badge red">FULL SCAN</span></td><td style="font-family:monospace;color:var(--teal);">Create EKKO~ZSD</td></tr>
+          </tbody>
+        </table>
+        <div style="font-weight:700;color:var(--navy);font-size:.88em;">Top SQL (DB02 → Diagnostics, last 24h):</div>
+        ${[
+          ["#1","SELECT * FROM LIKP WHERE MANDT=? AND WADAT=? AND LGORT=?","18,432 exec","149,204 sec total","Full scan – no WADAT index"],
+          ["#2","SELECT * FROM VBAK WHERE MANDT=? AND VKORG=? AND KUNNR=?","12,106 exec","74,891 sec total","No composite index"],
+        ].map(([r,sql,e,el,n])=>`<div style="background:#fff;border-radius:6px;padding:1.5% 2%;display:flex;align-items:center;gap:2%;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+          <span style="background:var(--red);color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:.8em;font-weight:700;flex-shrink:0;">${r.replace('#','')}</span>
+          <code style="font-size:.75em;color:var(--code-bg);flex:1;">${sql}</code>
+          <span style="font-size:.75em;color:var(--muted);">${e}</span>
+          <span style="font-size:.78em;font-weight:700;color:var(--red);">${el}</span>
+          <span style="font-size:.72em;color:var(--muted);max-width:120px;">${n}</span>
+        </div>`).join('')}
+      </div>
+    </div>`
+  },
+  // 9 – EarlyWatch
+  {
+    title: "3f. EarlyWatch Alert",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>3f. EarlyWatch Alert – Solution Manager Findings</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="background:#EFF6FF;padding:1% 2%;border-radius:6px;font-size:.85em;color:var(--slate);"><b>Session:</b> PRD_EWA_20251014 | <b>System:</b> PRD (ECC 6.0, Basis 7.50) | Weekly automated health report from SAP Solution Manager</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5%;flex:1;">
+          ${[
+            {area:"Database",sev:"RED",title:"Buffer Hit Ratio Below Threshold",desc:"84% (target 97%). Indicates excessive I/O from full table scans. Recommend index analysis."},
+            {area:"Memory",sev:"RED",title:"Extended Memory Exhausted at Peak",desc:"em/initial_size_MB (4,096MB) insufficient for 200+ sessions. PRIV mode recorded 18–22 WPs per app server during 08:00–12:00."},
+            {area:"Workload",sev:"RED",title:"Dialog Response Time > SLA",desc:"Avg dialog response: 42.3 seconds (SLA: 3s). DB time = 91% of response. All SD transactions exceed threshold."},
+            {area:"Background",sev:"AMBER",title:"Overlapping Background Jobs",desc:"3 jobs scheduled during peak hours. Z_IF_ORDER_SYNC creates ENQUEUE locks on VBAK/LIKP with no peak-hour exclusion."},
+            {area:"ABAP",sev:"AMBER",title:"Z_SD_DELIVERY_INTERFACE in Top 3 CPU",desc:"Custom program in top CPU consumers for 4 consecutive weeks. SELECT * pattern confirmed across multiple form routines."},
+            {area:"Indexes",sev:"RED",title:"Missing DB Indexes – 4 Tables",desc:"LIKP, VBAK, KONV, EKKO missing secondary indexes. Combined: 46.6M records exposed to full scans."},
+          ].map(a=>`<div style="background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.1);">
+            <div style="background:${a.sev==='RED'?'#fee2e2':'#fef9c3'};padding:5px 10px;display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:.78em;font-weight:700;color:${a.sev==='RED'?'var(--red)':'var(--amber)'};">[${a.area}] ${a.title}</span>
+              <span class="badge ${a.sev==='RED'?'red':'amber'}" style="font-size:.7em;">${a.sev}</span>
+            </div>
+            <div style="padding:6px 10px;font-size:.8em;color:var(--slate);">${a.desc}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>`
+  },
+  // 10 – RCA Index
+  {
+    title: "4a. RCA – Index Creation (SE11)",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>4a. RCA #1 – Missing Index: Step-by-Step Creation (SE11 → STMS)</h2></div>
+      <div style="padding:1.5% 3%;flex:1;overflow:hidden;">
+        ${[
+          {n:"1",t:"Confirm Missing Index via SE11",b:"SE11 → Table LIKP → Indexes tab. Only primary index '0' (MANDT+VBELN) existed. Cross-checked in DB02 → Missing Indexes. LIKP listed with recommended fields WADAT, LGORT, WERKS.",code:"SE11 → LIKP → Display → Goto → Indexes\nResult: Index '0' (PK): MANDT+VBELN only\n-- No WADAT index confirmed. Full scan root cause."},
+          {n:"2",t:"Create Index LIKP~ZSD in SE11 (DEV)",b:"SE11 → LIKP → Change → Indexes → Create. Index ID: 'ZSD'. Fields: MANDT, WADAT, LGORT, WERKS. Type: Non-Unique. Scope: All DB Systems.",code:"SE11 → LIKP → Change → Indexes → Create\nIndex: LIKP~ZSD | Fields: MANDT|WADAT|LGORT|WERKS\nType: Non-Unique | All Database Systems"},
+          {n:"3",t:"Activate in DEV – Oracle DDL Generated",b:"Activated index → SAP generates DDL. Activation log: 'Index LIKP~ZSD activated successfully'. DEV creation: ~43 minutes (10M rows). ST05 in DEV: same query now 41ms (was 8,241ms).",code:"CREATE INDEX LIKP~ZSD ON LIKP (MANDT, WADAT, LGORT, WERKS);\n-- Activation log: LIKP~ZSD created on ORACLE\n-- ST05 DEV post-fix: 41ms (was 8,241ms) ✓"},
+          {n:"4",t:"Transport DEV → QAS → PRD via STMS",b:"TR DEVK900421 moved DEV→QAS. QAS index build: 62 min / 11.8M rows. ST05 in QAS: VA01 = 2.1s. Emergency CR-2025-10-847 approved. PRD import at 01:30 PM. Oracle online index build: 74 min / 12.4M rows.",code:"STMS → Transport DEVK900421: DEV→QAS→PRD\nQAS build: 62 min (11.8M rows) | VA01: 2.1s ✓\nPRD build: 74 min (12.4M rows) | No table lock\nDB02 Buffer Hit post-fix: 84% → 98.2% ✓"},
+        ].map(s=>`<div style="display:flex;gap:2%;margin-bottom:1.5%;align-items:flex-start;">
+          <div style="background:var(--navy);color:#fff;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9em;flex-shrink:0;margin-top:.2em;">${s.n}</div>
+          <div style="flex:1;">
+            <div style="font-weight:700;color:var(--navy);font-size:.9em;margin-bottom:.2em;">${s.t}</div>
+            <div style="font-size:.82em;color:var(--slate);">${s.b}</div>
+          </div>
+          <div style="width:38%;background:var(--code-bg);border-radius:5px;padding:2%;font-family:'Courier New',monospace;font-size:.72em;color:var(--code-txt);line-height:1.5;white-space:pre-wrap;">${s.code}</div>
+        </div>`).join('')}
+      </div>
+    </div>`
+  },
+  // 11 – RCA ABAP + Job
+  {
+    title: "4b. RCA – ABAP Fix & Job Reschedule",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr teal"><h2>4b. RCA #2 – ABAP Code Fix &amp; RCA #3 – Job Reschedule</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:2%;">
+          <div>
+            <div style="font-weight:700;color:var(--red);font-size:.88em;margin-bottom:.4em;">BEFORE – Z_SD_DELIVERY_INTERFACE (Problematic):</div>
+            <div class="code-box" style="font-size:.75em;">LOOP AT lt_vbeln INTO lv_vbeln.<br>&nbsp;&nbsp;SELECT * FROM likp INTO TABLE lt_likp_single<br>&nbsp;&nbsp;&nbsp;&nbsp;WHERE vbeln = lv_vbeln.<br>&nbsp;&nbsp;SELECT * FROM vbak INTO TABLE lt_vbak_single<br>&nbsp;&nbsp;&nbsp;&nbsp;WHERE vbeln = lv_vbeln.<br>&nbsp;&nbsp;"... process records ...<br>ENDLOOP.&nbsp;&nbsp;<span style="color:#fca5a5;">" 823 iterations = 2,469 DB calls</span></div>
+          </div>
+          <div>
+            <div style="font-weight:700;color:var(--green);font-size:.88em;margin-bottom:.4em;">AFTER – Optimized with FOR ALL ENTRIES:</div>
+            <div class="code-box" style="font-size:.75em;"><span style="color:#86efac;">" Single SELECT – all data in ONE call</span><br>SELECT vbeln wadat lfart kunnr vstel werks lgort<br>&nbsp;&nbsp;FROM likp INTO TABLE lt_likp<br>&nbsp;&nbsp;FOR ALL ENTRIES IN lt_vbeln_tab<br>&nbsp;&nbsp;WHERE vbeln = lt_vbeln_tab-vbeln.<br><span style="color:#86efac;">" 1 DB call (was 823) | Only needed fields<br>" SORT lt_likp BY vbeln. READ TABLE BINARY.</span></div>
+          </div>
+        </div>
+        <table class="data-table" style="font-size:.82em;">
+          <thead><tr><th>Metric</th><th style="color:#fca5a5;">Before</th><th style="color:#86efac;">After</th><th>Improvement</th></tr></thead>
+          <tbody>
+            <tr><td>DB Calls per run</td><td style="color:var(--red);">823 × 3 = 2,469</td><td style="color:var(--green);">3 total</td><td><span class="badge green">99.9% ↓</span></td></tr>
+            <tr><td>Data transferred</td><td style="color:var(--red);">~6KB × 12.4M rows</td><td style="color:var(--green);">Only needed fields</td><td><span class="badge green">~95% less I/O</span></td></tr>
+            <tr><td>Runtime per execution</td><td style="color:var(--red);">4–8 minutes</td><td style="color:var(--green);">&lt; 12 seconds</td><td><span class="badge green">97% faster</span></td></tr>
+          </tbody>
+        </table>
+        <div style="background:var(--navy);border-radius:6px;padding:1.5% 2%;color:#fff;font-size:.82em;">
+          <b style="color:var(--teal-lt);">RCA #3 – Background Job Reschedule (SM37 → SM36):</b><br>
+          1. SM37 → Deleted all pending Z_IF_ORDER_SYNC instances → ENQUEUE locks released immediately<br>
+          2. SM36 → Redefined: Start 22:00, Every 30 min, End 06:00 — off-peak hours only<br>
+          3. Added ABAP pre-step: check TBTCO for collision before each run<br>
+          4. Registered in Solution Manager Batch Job Catalog with peak-hour exclusion flag
+        </div>
+      </div>
+    </div>`
+  },
+  // 12 – RCA Memory
+  {
+    title: "4c. RCA – Memory Tuning",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>4c. RCA #4 – SAP Memory Parameter Tuning (RZ10)</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:flex;flex-direction:column;gap:1.5%;">
+        <table class="data-table" style="font-size:.82em;">
+          <thead><tr><th>Parameter</th><th style="color:#fca5a5;">Old Value</th><th style="color:#86efac;">New Value</th><th>Rationale</th><th>Impact</th></tr></thead>
+          <tbody>
+            <tr><td style="font-family:monospace;">em/initial_size_MB</td><td style="color:var(--red);">4,096 MB</td><td style="color:var(--green);">10,240 MB</td><td>~40MB × 256 sessions</td><td>PRIV mode eliminated</td></tr>
+            <tr><td style="font-family:monospace;">ztta/roll_extension</td><td style="color:var(--red);">2,000,000</td><td style="color:var(--green);">4,000,000</td><td>Extended roll for long dialogs</td><td>Fewer WPs go PRIV</td></tr>
+            <tr><td style="font-family:monospace;">abap/heap_area_dia</td><td style="color:var(--red);">300 MB</td><td style="color:var(--green);">600 MB</td><td>Peak session load</td><td>Private mem ceiling raised</td></tr>
+            <tr><td style="font-family:monospace;">rdisp/max_wprun_time</td><td style="color:var(--amber);">600 sec</td><td style="color:var(--green);">300 sec</td><td>Force timeout runaway WPs</td><td>Hung WPs freed faster</td></tr>
+            <tr><td style="font-family:monospace;">rdisp/wp_no_dia</td><td style="color:var(--red);">8</td><td style="color:var(--green);">12</td><td>+4 dialog WPs per app server</td><td>More capacity for users</td></tr>
+          </tbody>
+        </table>
+        <div style="font-weight:700;color:var(--navy);font-size:.9em;">Step-by-Step Process (RZ10):</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5%;">
+          ${[
+            "RZ10 → Instance Profile PRD_DVEBMGS00_PRDSAP01 → Extended Maintenance → Edit 5 parameters → Save",
+            "Profile backup exported (RZ10 → Profile → Export) before any changes for rollback safety",
+            "20-minute maintenance window coordinated with business at 01:00 PM (post-lunch trough)",
+            "Rolling restart of all 3 app servers sequentially — minimal downtime to users",
+            "Post-restart: SM50 verified 0 PRIV WPs | SM66 confirmed 0 PRIV across all 3 servers within 30 min",
+            "ST06 OS Monitor: Physical RAM usage at 68% post-tuning — healthy headroom confirmed",
+          ].map((s,i)=>`<div style="background:#fff;border-radius:6px;padding:2% 2.5%;display:flex;gap:2%;align-items:flex-start;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+            <div style="background:var(--teal);color:#fff;border-radius:50%;width:22px;height:22px;min-width:22px;display:flex;align-items:center;justify-content:center;font-size:.75em;font-weight:700;">${i+1}</div>
+            <div style="font-size:.82em;color:var(--slate);">${s}</div>
+          </div>`).join('')}
+        </div>
+      </div>
+    </div>`
+  },
+  // 13 – Resolution Timeline
+  {
+    title: "5. Full Resolution Timeline",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr teal"><h2>5. Complete Resolution Timeline – Day 1 to Day 3</h2></div>
+      <div style="padding:1% 3%;flex:1;overflow:hidden;display:flex;flex-direction:column;gap:.8%;">
+        ${[
+          {t:"10:10 AM",ph:"TRIAGE",c:"#D97706",ti:"Bridge Call & Initial Assessment",d:"SM66 → 18/24 WPs in PRIV. ST05 trace activated. SM37 checked → Z_IF_ORDER_SYNC identified."},
+          {t:"10:45 AM",ph:"HOTFIX",c:"#DC2626",ti:"Immediate Relief – Stop Background Job",d:"SM37 → Deleted all Z_IF_ORDER_SYNC instances. ENQUEUE locks released. ENQUEUE_TIMEOUT errors stopped within 5 minutes."},
+          {t:"11:15 AM",ph:"ANALYSIS",c:"#7C3AED",ti:"Deep Dive – ST05 & ST12 Trace Analysis",d:"ST05: LIKP full scan (8,241ms) confirmed. ST12: GET_DELIVERIES = 61.4% runtime, 823-loop SELECT * pattern identified."},
+          {t:"12:30 PM",ph:"FIX",c:"#1E2761",ti:"Create Index LIKP~ZSD (DEV → QAS)",d:"SE11 → LIKP~ZSD created on MANDT+WADAT+LGORT+WERKS. DEV: 43 min. QAS: 62 min. VA01 in QAS: 2.1 seconds."},
+          {t:"01:30 PM",ph:"PRD FIX",c:"#1E2761",ti:"Emergency CAB Approval & Production Transport",d:"CR-2025-10-847 approved in 30 min. STMS import. Oracle online index build: 74 min / 12.4M rows. ABAP fix TR DEVK900432 also deployed."},
+          {t:"03:30 PM",ph:"VALIDATE",c:"#16A34A",ti:"Production Validation – Performance Confirmed",d:"ST05: LIKP query 38ms. SM66: 0 PRIV. VA01/VL02N: 1.5–2.1s. Buffer Hit: 98.2%. Business sign-off obtained."},
+          {t:"01:00 AM",ph:"MEMORY",c:"#334155",ti:"Memory Parameter Tuning (Maintenance Window)",d:"RZ10: em/initial_size_MB → 10,240. WPs → 12. Rolling restart all 3 servers. Zero PRIV under 200+ users post-restart."},
+          {t:"Day 2–3",ph:"CLEANUP",c:"#0D9488",ti:"Additional Indexes + Monitoring Setup",d:"VBAK~ZSD + KONV~ZSD created. Z_MM_STOCK_REPORT rescheduled. SM37 dashboard in Solution Manager. 4-hr hypercare monitoring."},
+        ].map(r=>`<div style="background:#fff;border-radius:5px;padding:.8% 1.5%;display:flex;align-items:center;gap:2%;box-shadow:0 1px 3px rgba(0,0,0,.08);">
+          <div style="min-width:70px;font-size:.78em;font-weight:700;color:${r.c};">${r.t}</div>
+          <div style="background:${r.c};color:#fff;border-radius:4px;padding:2px 6px;font-size:.7em;font-weight:700;min-width:70px;text-align:center;">${r.ph}</div>
+          <div style="flex:1;">
+            <div style="font-size:.85em;font-weight:700;color:var(--navy);">${r.ti}</div>
+            <div style="font-size:.78em;color:var(--slate);">${r.d}</div>
+          </div>
+        </div>`).join('')}
+      </div>
+    </div>`
+  },
+  // 14 – Prevention
+  {
+    title: "6. Preventive Measures",
+    html: `<div style="background:var(--bg);height:100%;display:flex;flex-direction:column;">
+      <div class="s-hdr navy"><h2>6. Preventive Measures Implemented</h2></div>
+      <div style="padding:1.5% 3%;flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1.5%;">
+        ${[
+          {ic:"🗂",c:"var(--navy)",t:"1. DB Index Review Gate",ps:["SE11 index check added to all transport checklists","ST05 trace evidence mandatory before PRD promotion","SCI scan rejects SELECT * on tables > 500K rows","Quarterly DB02 top-SQL review by Basis team"]},
+          {ic:"⌨",c:"var(--teal)",t:"2. ABAP Performance Standards",ps:["SELECT * banned on tables > 500K rows","FOR ALL ENTRIES mandatory when looping with DB calls","ST12 trace in QAS required before every PRD transport","CoE peer review for all LIKP/VBAK/KONV-touching programs"]},
+          {ic:"📅",c:"#7C3AED",t:"3. Background Job Governance",ps:["All jobs registered in Solution Manager Batch Job Catalog","Peak window 08:00–18:00 protected – IT Manager approval needed","Z_JOB_CONFLICT_CHECK script runs daily, alerts on violations","Monthly SM37 audit – any job averaging >5 min is reviewed"]},
+          {ic:"🖥",c:"var(--red)",t:"4. Memory & WP Monitoring",ps:["SM66 checked every morning at 07:30 before business peak","Alert if PRIV WPs > 30% of total in any app server","RZ10 memory sizing reviewed every 6 months vs user growth","ST06 auto-alerts: CPU/Memory/Swap >85% → email to Basis team"]},
+          {ic:"🔔",c:"var(--amber)",t:"5. EarlyWatch & Health Checks",ps:["EarlyWatch moved from monthly to weekly review","RED EWA items auto-create P2 tickets in ITSM within 2 hours","DB02 top-SQL emailed to Basis every Friday for proactive review","KPI dashboard: Response time + Buffer Hit + PRIV count tracked"]},
+          {ic:"📚",c:"var(--green)",t:"6. Knowledge Transfer & Runbook",ps:["Complete data published on IT SharePoint and Docupedia with full RCA","Basis team training: ST05/ST12/DB02/SM37 – all L2 certified","Performance troubleshooting runbook created (stepwise guide)","Quarterly fire-drill: mock slowdown diagnosis in QAS system"]},
+        ].map(m=>`<div style="background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.1);">
+          <div style="background:${m.c};color:#fff;padding:5px 10px;font-weight:700;font-size:.88em;">${m.ic} ${m.t}</div>
+          <ul style="padding:6px 10px 6px 22px;margin:0;">
+            ${m.ps.map(p=>`<li style="font-size:.78em;color:var(--slate);margin-bottom:3px;">${p}</li>`).join('')}
+          </ul>
+        </div>`).join('')}
+      </div>
+    </div>`
+  },
+  // 15 – Closing
+  {
+    title: "Summary & Close",
+    html: `<div class="closing-slide">
+      <h1>Resolved. Optimised. Hardened.</h1>
+      <div class="tagline">SAP ECC Performance Case Study – Complete</div>
+      ${[
+        ["Issue","SD order-to-cash 45–60s, 200+ users blocked, P1 escalation to CIO"],
+        ["Tools Used","ST05 · ST12 · SM37 · SM50/66 · DB02 · EarlyWatch · RZ10 · SE11 · STMS"],
+        ["Root Causes","Missing LIKP index + SELECT * loop (N+1) + Peak-hour batch job + Memory undersized"],
+        ["Resolution","Job stopped → Index created (SE11→STMS) → ABAP refactored → Memory tuned"],
+        ["Outcome","96% response time reduction · Zero SLA breaches · $240K/yr productivity saved"],
+        ["Prevention","6 governance measures: Index gate · ABAP standards · Job controls · Memory monitoring · EWA · Runbook"],
+      ].map(([l,v])=>`<div class="summary-row"><div class="lbl">${l}:</div><div class="val">${v}</div></div>`).join('')}
+      <div style="margin-top:2.5em;padding-top:1.5em;border-top:1px solid rgba(255,255,255,.15);">
+        <div style="font-size:2.2em;font-weight:900;color:var(--teal-lt);letter-spacing:.5px;">Thank You</div>
+        <div style="font-size:1em;color:rgba(255,255,255,.5);margin-top:.4em;">— A. Gopinaidu · SAP Basis / Data Center Operations / SAP Performance Engineering</div>
+      </div>
+    </div>`
+  },
+];
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+let current = 0;
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+function init() {
+  const wrap = document.getElementById('slide-wrap');
+  const thumbList = document.getElementById('thumb-list');
+  const dotNav = document.getElementById('dot-nav');
+
+  SLIDES.forEach((sl, i) => {
+    // Slide
+    const div = document.createElement('div');
+    div.className = 'slide' + (i === 0 ? ' active' : '');
+    div.id = `slide-${i}`;
+    div.innerHTML = `<div class="slide-inner">${sl.html}</div>`;
+    wrap.insertBefore(div, document.getElementById('progress-bar'));
+
+    // Sidebar thumb
+    const ti = document.createElement('div');
+    ti.className = 'thumb-item' + (i === 0 ? ' active' : '');
+    ti.innerHTML = `<div class="thumb-num">${i+1}</div><div class="thumb-title">${sl.title}</div>`;
+    ti.onclick = () => goTo(i);
+    thumbList.appendChild(ti);
+
+    // Dot
+    const dot = document.createElement('div');
+    dot.className = 'dot' + (i === 0 ? ' active' : '');
+    dot.title = sl.title;
+    dot.onclick = () => goTo(i);
+    dotNav.appendChild(dot);
+  });
+
+  updateUI();
+}
+
+function goTo(n, dir) {
+  if (n < 0 || n >= SLIDES.length) return;
+  const prev = current;
+  current = n;
+
+  document.getElementById(`slide-${prev}`).classList.remove('active');
+  document.getElementById(`slide-${prev}`).classList.add('exit-left');
+  setTimeout(() => document.getElementById(`slide-${prev}`).classList.remove('exit-left'), 500);
+  document.getElementById(`slide-${current}`).classList.add('active');
+
+  updateUI();
+}
+
+function changeSlide(d) { goTo(current + d); }
+
+function updateUI() {
+  document.getElementById('slide-counter').textContent = `${current+1} / ${SLIDES.length}`;
+  document.getElementById('btn-prev').disabled = current === 0;
+  document.getElementById('btn-next').disabled = current === SLIDES.length - 1;
+  document.getElementById('progress-bar').style.width = `${((current+1)/SLIDES.length)*100}%`;
+
+  document.querySelectorAll('.thumb-item').forEach((t,i) => t.classList.toggle('active', i===current));
+  document.querySelectorAll('.dot').forEach((d,i) => d.classList.toggle('active', i===current));
+}
+
+// ── SIDEBAR TOGGLE ───────────────────────────────────────────────────────────
+document.getElementById('toggle-sidebar').onclick = () => {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+};
+
+// ── QUICK REFERENCE ──────────────────────────────────────────────────────────
+function toggleQref() {
+  document.getElementById('qref').classList.toggle('open');
+}
+
+// ── PRESENTATION FULLSCREEN ───────────────────────────────────────────────────
+const SLIDE_W = 1280, SLIDE_H = 720;
+let fsActive = false;
+
+function scaleStage() {
+  const stage = document.getElementById('fs-slide-stage');
+  const content = document.getElementById('fs-slide-content');
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const scale = Math.min(vw / SLIDE_W, vh / SLIDE_H);
+  const w = SLIDE_W * scale;
+  const h = SLIDE_H * scale;
+  stage.style.width  = w + 'px';
+  stage.style.height = h + 'px';
+  content.style.width  = SLIDE_W + 'px';
+  content.style.height = SLIDE_H + 'px';
+  content.style.transform = `scale(${scale})`;
+  content.style.transformOrigin = 'top left';
+}
+
+function renderFsSlide() {
+  const content = document.getElementById('fs-slide-content');
+  content.innerHTML = `<div class="slide-inner" style="font-size:${SLIDE_W * 0.013}px;">${SLIDES[current].html}</div>`;
+}
+
+function enterPresentation() {
+  fsActive = true;
+  const overlay = document.getElementById('fs-overlay');
+  overlay.classList.add('active');
+  renderFsSlide();
+  scaleStage();
+
+  // Request true browser fullscreen on the overlay
+  if (overlay.requestFullscreen) overlay.requestFullscreen();
+  else if (overlay.webkitRequestFullscreen) overlay.webkitRequestFullscreen();
+
+  document.getElementById('btn-fullscreen').textContent = '⛶';
+  document.getElementById('btn-fullscreen').title = 'Exit presentation (Esc)';
+}
+
+function exitPresentation() {
+  fsActive = false;
+  document.getElementById('fs-overlay').classList.remove('active');
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+  document.getElementById('btn-fullscreen').textContent = '⛶';
+  document.getElementById('btn-fullscreen').title = 'Present fullscreen (F)';
+}
+
+function toggleFullscreen() {
+  if (fsActive) exitPresentation();
+  else enterPresentation();
+}
+
+function fsChangeSlide(d) {
+  const n = current + d;
+  if (n < 0 || n >= SLIDES.length) return;
+  goTo(n);
+  renderFsSlide();
+}
+
+function fsGoTo(n) {
+  goTo(n);
+  renderFsSlide();
+}
+
+window.addEventListener('resize', () => { if (fsActive) scaleStage(); });
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement && fsActive) {
+    exitPresentation();
+  }
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement && fsActive) {
+    exitPresentation();
+  }
+});
+
+// ── KEYBOARD ─────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (fsActive) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); fsChangeSlide(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); fsChangeSlide(-1); }
+    if (e.key === 'Escape') exitPresentation();
+    return;
+  }
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); changeSlide(1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); changeSlide(-1); }
+  if (e.key === 'Home') goTo(0);
+  if (e.key === 'End') goTo(SLIDES.length - 1);
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+});
+
+init();
+</script>
+<!-- PRESENTATION FULLSCREEN OVERLAY -->
+<div id="fs-overlay">
+  <div id="fs-slide-stage">
+    <div id="fs-slide-content"><!-- slide injected here --></div>
+  </div>
+</div>
+
+</body>
+</html>
